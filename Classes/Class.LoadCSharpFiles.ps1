@@ -43,20 +43,22 @@ function Test-ClassExist {
         $ClassName
     )
 
-    try {
+    process {
+        try {
 
-        # Try to get the type by its full name
-        $Type = [Type]::GetType($ClassName, $false, $false)
+            # Try to get the type by its full name
+            [Type]$Type = [Type]::GetType($ClassName, $false, $false)
 
-        # Return true if the type exists, otherwise false
-        return [bool]$Type
+            # Return true if the type exists, otherwise false
+            return [bool]$Type
 
-    } catch {
+        } catch {
 
-        Write-Error -Message ('Error checking class existence: {0}' -f $_.Exception.Message)
-        return $false
+            Write-Error -Message ('Error checking class existence: {0}' -f $_.Exception.Message)
+            return $false
 
-    } #end Try-Catch
+        } #end Try-Catch
+    } #end Process
 
 } #end Function #end Function
 

@@ -143,7 +143,10 @@
 
     Process {
 
-        $operation = $RemoveRule ? 'Remove' : 'Add'
+        [string]$operation = 'Add'
+        if ($RemoveRule) {
+            $operation = 'Remove'
+        } #end If
 
         <#
             ACENumber              : 1

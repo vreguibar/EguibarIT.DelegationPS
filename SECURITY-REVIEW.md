@@ -38,6 +38,18 @@
 - Restore mandatory local elevation enforcement or document and rely on an explicit target ACL/CIM authorization model.
 - Align output types and pipeline structure with PSScriptAnalyzer and comment-based-help requirements.
 
+## Remediation Update (2026-12-17)
+
+Implemented in source:
+
+- [Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1): switched to module enum `ServiceAccessFlags`, fixed strict-mode variable references, enforced elevation guard, corrected `ShouldProcess` message target, removed script-scoped CIM state, and fixed success logging values.
+- [Set-GpoRegistryKey.ps1](Public/GPO/Set-GpoRegistryKey.ps1): wrapped `SaveFile()` and `Update-GpoVersion` under the same `ShouldProcess` decision; disposes template on skip.
+- [Set-GpoFileSecurity.ps1](Public/GPO/Set-GpoFileSecurity.ps1): wrapped `SaveFile()` and `Update-GpoVersion` under the same `ShouldProcess` decision; disposes template on skip.
+- [Set-AdAclFullControlDHCP.ps1](Public/Miscellaneous/Set-AdAclFullControlDHCP.ps1): replaced ternary operator with PowerShell 5.1-compatible `if`/`else`.
+- [Get-AdWellKnownSID.ps1](Private/Get-AdWellKnownSID.ps1): added missing `[OutputType([bool])]`.
+- [Class.LoadCSharpFiles.ps1](Classes/Class.LoadCSharpFiles.ps1): moved `Test-ClassExist` logic into a `process` block.
+- [Set-GpoRestrictedGroup.ps1](Public/GPO/Set-GpoRestrictedGroup.ps1): upgraded to advanced function with `SupportsShouldProcess`; currently explicit `NotImplemented` to prevent false-success behavior.
+
 ## Executive Summary
 
 The repository-wide security review identified two actionable findings. Both require source changes:

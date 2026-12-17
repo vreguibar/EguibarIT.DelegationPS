@@ -100,6 +100,7 @@
         SupportsShouldProcess = $false,
         ConfirmImpact = 'Medium'
     )]
+    [OutputType([bool])]
     [OutputType([PSCustomObject])]
 
     Param (

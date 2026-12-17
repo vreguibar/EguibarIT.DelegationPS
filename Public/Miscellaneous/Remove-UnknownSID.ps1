@@ -1,4 +1,4 @@
-﻿Function Remove-UnknownSID {
+﻿function Remove-UnknownSID {
     <#
         .SYNOPSIS
             Removes unresolvable SIDs from Active Directory object permissions.
@@ -79,7 +79,7 @@
     )]
     [OutputType([void])]
 
-    Param (
+    param (
         # PARAM1 STRING for the Object Name
         [Parameter(Mandatory = $true,
             ValueFromPipeline = $true,
@@ -113,7 +113,7 @@
         $Force
     )
 
-    Begin {
+    begin {
 
         Set-StrictMode -Version Latest
 
@@ -132,13 +132,16 @@
 
         ##############################
         # Variables Definition
-        $myObject = $null
-        $AllRules = $null
-        $rule = $null
+
+        [System.DirectoryServices.DirectoryEntry]$myObject = $null
+        [System.Security.AccessControl.AuthorizationRuleCollection]$AllRules = $null
+        [System.Security.AccessControl.ActiveDirectoryAccessRule]$rule = $null
+        [int]$UnknownSidsRemoved = 0
 
     } # end Begin
 
-    Process {
+    process {
+        $UnknownSidsRemoved = 0
 
         # Get the LDAP object to get the access rules from
         $myObject = [System.DirectoryServices.DirectoryEntry]::new('LDAP://{0}' -f $PSBoundParameters['LDAPPath'])
@@ -171,18 +174,25 @@
 
                         try {
                             # Remove unknown SID from rule
-                            If ($Force -or
-                                $PSCmdlet.ShouldProcess($PSBoundParameters['LDAPpath'], 'Remove unknown SID?')) {
+                            if ($Force -or
+                                $PSCmdlet.ShouldProcess(
+                                    $PSBoundParameters['LDAPpath'],
+                                    'Remove unknown SID?'
+                                )) {
 
                                 $myObject.ObjectSecurity.RemoveAccessRule($rule)
+                                $UnknownSidsRemoved++
+                                Write-Verbose -Message (
+                                    'Successfully removed SID: {0}' -f $rule.IdentityReference
+                                )
 
                             } #end If
 
-                            Write-Verbose -Message ('Successfully removed SID: {0}' -f $rule.IdentityReference)
-
                         } catch {
 
-                            Write-Error -Message ('Failed to remove SID {0}: {1}' -f $rule.IdentityReference, $_.Exception.Message)
+                            Write-Error -Message (
+                                'Failed to remove SID {0}: {1}' -f $rule.IdentityReference, $_.Exception.Message
+                            )
                             continue
 
                         } #end Try-Catch
@@ -197,22 +207,31 @@
         } #end ForEach
 
         # Commit changes if any SIDs were removed
-        if ($RemoveSID -and $unknownSidsFound -gt 0) {
+        if ($RemoveSID -and $UnknownSidsRemoved -gt 0) {
             try {
                 # Re-apply the modified DACL to the OU
                 # Now push these AccessRules to AD
                 $myObject.CommitChanges()
 
-                Write-Verbose -Message ('Successfully committed changes to {0}' -f $LDAPpath)
+                Write-Verbose -Message (
+                    'Successfully committed changes to {0}' -f $LDAPpath
+                )
 
             } catch {
-                throw [System.ApplicationException]::new("An error occurred while committing changes to the access rule: '$($_.Exception)'. Message is $($_.Exception.Message)")
+                $PSCmdlet.ThrowTerminatingError(
+                    [System.Management.Automation.ErrorRecord]::new(
+                        $_.Exception,
+                        'UnknownSID.CommitFailed',
+                        [System.Management.Automation.ErrorCategory]::WriteError,
+                        $LDAPpath
+                    )
+                )
             } #end Try-Catch
         } #end if
 
     } # end Process
 
-    End {
+    end {
 
         if ($null -ne $Variables -and
             $null -ne $Variables.FooterDelegation) {

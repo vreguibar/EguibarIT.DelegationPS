@@ -131,9 +131,15 @@
 
     Process {
 
-        If (
+        [bool]$ShouldApply = (
             $Force -or
-            $PSCmdlet.ShouldProcess($PSBoundParameters['Group'], 'Delegate registry permissions for "{0}"?')) {
+            $PSCmdlet.ShouldProcess(
+                $PSBoundParameters['Group'],
+                ('Delegate registry permissions for "{0}"?' -f $PSBoundParameters['GpoToModify'])
+            )
+        )
+
+        If ($ShouldApply) {
 
             # Check if [[File Security]] section exist. Create it if it does not exist
             If (-not $GptTmpl.SectionExists('Registry Keys')) {
@@ -192,25 +198,25 @@
                 Write-Error -Message ('Something went wrong while setting File Security. {0}' -f $_)
             } #end Try-Catch
 
-        } #end If
+            # Save INI file
+            Try {
+                $GptTmpl.SaveFile()
+                Write-Verbose -Message ('Saving changes to GptTmpl.inf file of GPO {0}' -f $PSBoundParameters['GpoToModify'])
 
+            } Catch {
+                Write-Error -Message ('Something went wrong while trying to save the GptTmpl.inf file...')
+                Throw
+            } Finally {
+                $GptTmpl.Dispose()
+            } #end Try-Catch-Finally
 
-        # Save INI file
-        Try {
-            $GptTmpl.SaveFile()
-            Write-Verbose -Message ('Saving changes to GptTmpl.inf file og GPO {0}' -f $PSBoundParameters['GpoToModify'])
-
-        } Catch {
-            Write-Error -Message ('Something went wrong while trying to save the GptTmpl.inf file...')
-            Throw
-        } Finally {
+            # Increment Version
+            # Get path to the GPTs.ini file. Increment to make changes.
+            Write-Verbose -Message ('Updating GPO version for {0}' -f $PSBoundParameters['GpoToModify'])
+            Update-GpoVersion -GpoName $PSBoundParameters['GpoToModify']
+        } else {
             $GptTmpl.Dispose()
-        } #end Try-Catch-Finally
-
-        # Increment Version
-        # Get path to the GPTs.ini file. Increment to make changes.
-        Write-Verbose -Message ('Updating GPO version for {0}' -f $PSBoundParameters['GpoToModify'])
-        Update-GpoVersion -GpoName $PSBoundParameters['GpoToModify']
+        } #end If-Else
 
     } #end Process
 

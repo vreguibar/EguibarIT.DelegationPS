@@ -99,12 +99,15 @@
         [Alias('IdentityReference', 'Identity', 'Trustee', 'GroupID')]
         $Group,
 
-        [Parameter(Mandatory = $true,
+        [Parameter(Mandatory = $false,
             ValueFromPipeline = $true,
             ValueFromPipelineByPropertyName = $true,
             HelpMessage = 'Permission to be configured on the service.',
             Position = 3)]
-        [PSDefaultValue(Help = 'Default Value is "Read"')]
+        [PSDefaultValue(
+            Help = 'Default Value is "Read"',
+            Value = 'Read'
+        )]
         [ValidateSet('FullControl', 'ReadAndExecute', 'Read', 'Write', 'Start', 'Stop')]
         [string]
         $Permission = 'Read',
@@ -140,77 +143,82 @@
         ##############################
         # Variables Definition
 
-        # Define access rights as enum for better readability
-        enum ServiceAccessRights {
-            SERVICE_QUERY_CONFIG = 0x0001
-            SERVICE_CHANGE_CONFIG = 0x0002
-            SERVICE_QUERY_STATUS = 0x0004
-            SERVICE_ENUMERATE_DEPENDENTS = 0x0008
-            SERVICE_START = 0x0010
-            SERVICE_STOP = 0x0020
-            SERVICE_PAUSE_CONTINUE = 0x0040
-            SERVICE_INTERROGATE = 0x0080
-            SERVICE_USER_DEFINED_CONTROL = 0x0100
-            READ_CONTROL = 0x00020000
-            WRITE_DAC = 0x00040000
-            WRITE_OWNER = 0x00080000
-            DELETE = 0x00010000
+        # Map permissions to service access rights using module enum ServiceAccessFlags
+        [hashtable]$permissionMap = @{
+            'FullControl'    = [int](
+                [ServiceAccessFlags]::SERVICE_QUERY_CONFIG -bor
+                [ServiceAccessFlags]::SERVICE_CHANGE_CONFIG -bor
+                [ServiceAccessFlags]::SERVICE_QUERY_STATUS -bor
+                [ServiceAccessFlags]::SERVICE_ENUMERATE_DEPENDENTS -bor
+                [ServiceAccessFlags]::SERVICE_START -bor
+                [ServiceAccessFlags]::SERVICE_STOP -bor
+                [ServiceAccessFlags]::SERVICE_PAUSE_CONTINUE -bor
+                [ServiceAccessFlags]::SERVICE_INTERROGATE -bor
+                [ServiceAccessFlags]::SERVICE_USER_DEFINED_CONTROL -bor
+                [ServiceAccessFlags]::READ_CONTROL -bor
+                [ServiceAccessFlags]::WRITE_DAC -bor
+                [ServiceAccessFlags]::WRITE_OWNER -bor
+                [ServiceAccessFlags]::DELETE
+            )
+            'ReadAndExecute' = [int](
+                [ServiceAccessFlags]::SERVICE_QUERY_CONFIG -bor
+                [ServiceAccessFlags]::SERVICE_QUERY_STATUS -bor
+                [ServiceAccessFlags]::SERVICE_ENUMERATE_DEPENDENTS -bor
+                [ServiceAccessFlags]::SERVICE_START -bor
+                [ServiceAccessFlags]::SERVICE_STOP -bor
+                [ServiceAccessFlags]::READ_CONTROL
+            )
+            'Read'           = [int](
+                [ServiceAccessFlags]::SERVICE_QUERY_CONFIG -bor
+                [ServiceAccessFlags]::SERVICE_QUERY_STATUS -bor
+                [ServiceAccessFlags]::SERVICE_ENUMERATE_DEPENDENTS -bor
+                [ServiceAccessFlags]::READ_CONTROL
+            )
+            'Write'          = [int][ServiceAccessFlags]::SERVICE_CHANGE_CONFIG
+            'Start'          = [int][ServiceAccessFlags]::SERVICE_START
+            'Stop'           = [int][ServiceAccessFlags]::SERVICE_STOP
         }
-
-        # Map permissions to access rights using enum values
-        $permissionMap = @{
-            'FullControl'    = [int]([ServiceAccessRights]::SERVICE_QUERY_CONFIG -bor
-                [ServiceAccessRights]::SERVICE_CHANGE_CONFIG -bor
-                [ServiceAccessRights]::SERVICE_QUERY_STATUS -bor
-                [ServiceAccessRights]::SERVICE_ENUMERATE_DEPENDENTS -bor
-                [ServiceAccessRights]::SERVICE_START -bor
-                [ServiceAccessRights]::SERVICE_STOP -bor
-                [ServiceAccessRights]::SERVICE_PAUSE_CONTINUE -bor
-                [ServiceAccessRights]::SERVICE_INTERROGATE -bor
-                [ServiceAccessRights]::SERVICE_USER_DEFINED_CONTROL -bor
-                [ServiceAccessRights]::READ_CONTROL -bor
-                [ServiceAccessRights]::WRITE_DAC -bor
-                [ServiceAccessRights]::WRITE_OWNER -bor
-                [ServiceAccessRights]::DELETE)
-            'ReadAndExecute' = [int]([ServiceAccessRights]::SERVICE_QUERY_CONFIG -bor
-                [ServiceAccessRights]::SERVICE_QUERY_STATUS -bor
-                [ServiceAccessRights]::SERVICE_ENUMERATE_DEPENDENTS -bor
-                [ServiceAccessRights]::SERVICE_START -bor
-                [ServiceAccessRights]::SERVICE_STOP -bor
-                [ServiceAccessRights]::READ_CONTROL)
-            'Read'           = [int]([ServiceAccessRights]::SERVICE_QUERY_CONFIG -bor
-                [ServiceAccessRights]::SERVICE_QUERY_STATUS -bor
-                [ServiceAccessRights]::SERVICE_ENUMERATE_DEPENDENTS -bor
-                [ServiceAccessRights]::READ_CONTROL)
-            'Write'          = [int][ServiceAccessRights]::SERVICE_CHANGE_CONFIG
-            'Start'          = [int][ServiceAccessRights]::SERVICE_START
-            'Stop'           = [int][ServiceAccessRights]::SERVICE_STOP
-        }
-
 
         # Check for admin privileges
-        $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-        if (-not $isAdmin) {
-            #throw 'This function requires administrative privileges. Please run PowerShell as Administrator.'
+        [bool]$isAdmin = (
+            [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+        ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ((-not $isAdmin) -and (-not $PSBoundParameters.ContainsKey('WhatIf'))) {
+            $PSCmdlet.ThrowTerminatingError(
+                [System.Management.Automation.ErrorRecord]::new(
+                    [System.UnauthorizedAccessException]::new(
+                        'This function requires elevated administrator privileges.'
+                    ),
+                    'SetServicePermission.NotElevated',
+                    [System.Management.Automation.ErrorCategory]::PermissionDenied,
+                    $ComputerName
+                )
+            )
         }
 
+        [Microsoft.Management.Infrastructure.CimSession]$cimSession = $null
+        [hashtable]$cimParams = @{}
 
         # Create CIM session if remote computer
         if ($ComputerName -ne $env:COMPUTERNAME) {
-
-            $Computer = Get-AdObjectType -Identity $PSBoundParameters['ComputerName']
+            [object]$Computer = Get-AdObjectType -Identity $PSBoundParameters['ComputerName']
 
             try {
-                $script:cimSession = New-CimSession -ComputerName $Computer.Name -ErrorAction Stop
-                $script:cimParams = @{ CimSession = $cimSession }
+                $cimSession = New-CimSession -ComputerName $Computer.Name -ErrorAction Stop
+                $cimParams = @{ CimSession = $cimSession }
             } catch {
-                throw "Failed to create CIM session to '$ComputerName'. Error: $_"
+                $PSCmdlet.ThrowTerminatingError(
+                    [System.Management.Automation.ErrorRecord]::new(
+                        $_.Exception,
+                        'SetServicePermission.CimSessionFailed',
+                        [System.Management.Automation.ErrorCategory]::OpenError,
+                        $ComputerName
+                    )
+                )
             } #end Try-Catch
-        } else {
-            $script:cimParams = @{}
         } #end If-Else
 
-        $Identity = Get-AdObjectType -Identity $PSBoundParameters['Group']
+        [object]$Identity = Get-AdObjectType -Identity $PSBoundParameters['Group']
 
     } #end Begin
 
@@ -218,13 +226,21 @@
 
         # Iterate all services
         foreach ($service in $ServiceName) {
+            [string]$service = [string]$service
             try {
                 Write-Verbose "Processing service: $service"
 
                 # Get the service
-                $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$service'" @cimParams
-                if (-not $svc) {
-                    Write-Error "Service '$service' not found"
+                [object[]]$Services = @(Get-CimInstance -ClassName Win32_Service @cimParams)
+                [object]$svc = $Services |
+                    Where-Object -FilterScript {
+                        $_.Name -ceq $service
+                    } | Select-Object -First 1
+
+                if ($null -eq $svc) {
+                    Write-Error -Message (
+                        'Service {0} was not found.' -f $service
+                    ) -ErrorAction Continue
                     continue
                 } #end If
 
@@ -332,12 +348,12 @@
 
 
                 # Apply the updated security descriptor
-                if ($PSCmdlet.ShouldProcess($service, "Add permission $Permission for $Groupe")) {
+                if ($PSCmdlet.ShouldProcess($service, ('Add permission {0} for {1}' -f $Permission, $Identity.SamAccountName))) {
 
                     Write-Verbose -Message ('Setting security descriptor for service {0}...' -f $service)
                     Write-Verbose -Message ('Owner: {0}' -f $currentOwner.Name)
                     Write-Verbose -Message ('Group: {0}' -f $currentGroup.Name)
-                    Write-Verbose -Message ('Number of ACEs: {0}' -f $newAces.Count)
+                    Write-Verbose -Message ('Number of ACEs: {0}' -f $cimDACL.Count)
 
                     $Splat = @{
                         InputObject = $svc
@@ -351,13 +367,15 @@
                         continue
                     }
 
-                    Write-Verbose -Message ('
-                        Successfully added {0} permission
-                        for $Username on service {1}' -f $Permission, $service
+                    Write-Verbose -Message (
+                        'Successfully added {0} permission for {1} on service {2}' -f
+                        $Permission,
+                        $Identity.SamAccountName,
+                        $service
                     )
 
                     if ($PassThru) {
-                        Get-CimInstance -ClassName Win32_Service -Filter "Name='$service'" @cimParams
+                        Write-Output -InputObject $svc
                     }
                 }
             } catch {
@@ -372,8 +390,8 @@
         )
         Write-Verbose -Message $txt
 
-        if ($script:cimSession) {
-            Remove-CimSession -CimSession $script:cimSession
+        if ($null -ne $cimSession) {
+            Remove-CimSession -CimSession $cimSession
         }
     } #end End
 } #end Function

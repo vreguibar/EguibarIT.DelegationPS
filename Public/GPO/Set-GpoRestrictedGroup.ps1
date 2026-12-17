@@ -1,39 +1,54 @@
-﻿Function Set-GpoRestrictedGroup {
+function Set-GpoRestrictedGroup {
     <#
-        .Synopsis
+        .SYNOPSIS
+            Placeholder for Restricted Groups GPO configuration.
 
         .DESCRIPTION
-
-        .EXAMPLE
-
-        .EXAMPLE
+            This function is not yet implemented. It currently provides an explicit
+            terminating error so callers do not assume successful execution.
 
         .PARAMETER GpoToModify
-            Name of the GPO which will get the Restricted Groups modification.
-        .PARAMETER MergeUsers
-            Switch indicator to merge users (retain existing users). Default is not present, meaning all users in group will be removed
-        .PARAMETER LocalAdminUsers
-            Identity (SamAccountName) to be included in the Local Administrators group.
-        .PARAMETER LocalBackupOpUsers
-            Identity (SamAccountName) to be included in the Local Backup Operator group.
-        .PARAMETER LocalEventLogReaders
-            Identity (SamAccountName) to be included in the Local Event Log Readers group.
-        .PARAMETER LocalPerfLogUsers
-            Identity (SamAccountName) to be included in the Local Performance Log Users group.
-        .PARAMETER LocalPerfMonitorUsers
-            Identity (SamAccountName) to be included in the Local Performance Monitor Users group.
-        .PARAMETER LocalRemoteDesktopUsers
-            Identity (SamAccountName) to be included in the Local Remote Desktop Users group.
-        .NOTES
-            Used Functions:
-                Name                                   | Module
-                ---------------------------------------|--------------------------
-        .NOTES
-            Version:         1.2
-            DateModified:    07/Dec/2016
-            LasModifiedBy:   Vicente Rodriguez Eguibar
-                vicente@eguibar.com
-                Eguibar Information Technology S.L.
-                http://www.eguibarit.com
+            Name of the target Group Policy Object.
+
+        .PARAMETER Force
+            Bypass confirmation prompts.
     #>
-}
+
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+    [OutputType([void])]
+    param(
+        [Parameter(Mandatory = $true,
+            ValueFromPipeline = $true,
+            ValueFromPipelineByPropertyName = $true,
+            HelpMessage = 'Name of the GPO to modify.',
+            Position = 0)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $GpoToModify,
+
+        [Parameter(Mandatory = $false,
+            ValueFromPipeline = $false,
+            ValueFromPipelineByPropertyName = $false,
+            HelpMessage = 'Bypass confirmation prompts.',
+            Position = 1)]
+        [switch]
+        $Force
+    )
+
+    begin {
+        Set-StrictMode -Version Latest
+    } #end Begin
+
+    process {
+        if ($Force -or $PSCmdlet.ShouldProcess($GpoToModify, 'Configure Restricted Groups policy')) {
+            $PSCmdlet.ThrowTerminatingError(
+                [System.Management.Automation.ErrorRecord]::new(
+                    [System.NotImplementedException]::new('Set-GpoRestrictedGroup is not implemented.'),
+                    'SetGpoRestrictedGroup.NotImplemented',
+                    [System.Management.Automation.ErrorCategory]::NotImplemented,
+                    $GpoToModify
+                )
+            )
+        } #end If
+    } #end Process
+} #end Function Set-GpoRestrictedGroup
