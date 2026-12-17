@@ -3,6 +3,40 @@
 **Repository:** `vreguibar/EguibarIT.DelegationPS`  
 **Audit date:** 2026-12-17  
 **Scope:** repository-wide module, public/private functions, classes, enums, manifest, module loader, tests, and source configuration
+**Status:** both reported security findings have been remediated in source
+
+## Full Module Audit
+
+**Scope:** every source file under `Classes`, `Enums`, `Private`, and `Public`.
+
+- PowerShell source files parsed: 126
+- PowerShell parser errors: 0
+- PSScriptAnalyzer: 1 error, 471 warnings, 701 information findings
+- Confirmed absence in audited source: `System.Collections.ArrayList`, `[Boolean]`, `[boolean]`, `Invoke-Expression`, and `+=` dynamic array accumulation
+
+## Confirmed Findings
+
+| # | Severity | File | Lines | Finding | Confidence |
+|---|----------|------|-------|---------|------------|
+| 1 | 🟡 MEDIUM | [Public/GPO/Set-GpoRegistryKey.ps1](Public/GPO/Set-GpoRegistryKey.ps1) | 200, 213 | GPO template save and version update execute outside `ShouldProcess`, which can violate `-WhatIf`. | 10/10 |
+| 2 | 🟡 MEDIUM | [Public/GPO/Set-GpoFileSecurity.ps1](Public/GPO/Set-GpoFileSecurity.ps1) | 205, 218 | GPO template save and version update execute outside `ShouldProcess`, which can violate `-WhatIf`. | 10/10 |
+| 3 | 🟠 HIGH | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 325 | Undefined `$newAces` is evaluated under `Set-StrictMode`; use `$cimDACL.Count`. | 10/10 |
+| 4 | 🟡 MEDIUM | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 211 | Script-scoped CIM session state can persist across invocations; initialize and clean it deterministically. | 9/10 |
+| 5 | ⚪ LOW | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 198 | Administrative elevation check is disabled. | 9/10 |
+| 6 | ⚪ LOW | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 342 | `ShouldProcess` text references the undeclared `$Groupe`; use `$Identity.SamAccountName` or `$Identity.Name`. | 10/10 |
+| 7 | 🟠 HIGH | [Public/Miscellaneous/Set-AdAclFullControlDHCP.ps1](Public/Miscellaneous/Set-AdAclFullControlDHCP.ps1) | 146 | Ternary syntax is incompatible with PowerShell 3-6 and conflicts with the manifest's Desktop compatibility. Replace it with `if`/`else`. | 10/10 |
+| 8 | 🟡 MEDIUM | [Public/GPO/Set-GpoRestrictedGroup.ps1](Public/GPO/Set-GpoRestrictedGroup.ps1) | 1 | State-changing function has no implementation or `SupportsShouldProcess`/`Begin`/`Process` structure. | 9/10 |
+| 9 | ⚪ LOW | [Private/Get-AdWellKnownSID.ps1](Private/Get-AdWellKnownSID.ps1) | 240 | Declared output type does not include `System.Boolean`, even though the function can return it. | 9/10 |
+| 10 | ⚪ LOW | [Classes/Class.LoadCSharpFiles.ps1](Classes/Class.LoadCSharpFiles.ps1) | 43 | Pipeline-aware function does not define a `process` block. | 8/10 |
+
+## Priority Standards
+
+- Replace any remaining ternary expression with PowerShell 5.1-compatible `if`/`else`.
+- Implement `SupportsShouldProcess = $true` and `ShouldProcess` for state-changing `Set-GpoRestrictedGroup`.
+- Guard GPO file writes and version updates under the same `ShouldProcess` decision as ACL/template changes.
+- Remove stale script-scoped CIM state and undefined variables from `Set-ServicePermission`.
+- Restore mandatory local elevation enforcement or document and rely on an explicit target ACL/CIM authorization model.
+- Align output types and pipeline structure with PSScriptAnalyzer and comment-based-help requirements.
 
 ## Executive Summary
 
@@ -17,8 +51,8 @@ The module manifest validates successfully. The Pester suite is not fully green:
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 1 | 🟡 MEDIUM | [Public/Miscellaneous/Remove-UnknownSID.ps1](Public/Miscellaneous/Remove-UnknownSID.ps1) | 194-204 | Stale-SID removal never initializes or increments `unknownSidsFound`, so strict-mode and commit behavior can prevent the ACL commit. | 10/10 |
-| 2 | 🟡 MEDIUM | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 225 | `ServiceName` is interpolated directly into a WQL filter without escaping WQL string metacharacters. | 8/10 |
+| 1 | 🟡 MEDIUM | [Public/Miscellaneous/Remove-UnknownSID.ps1](Public/Miscellaneous/Remove-UnknownSID.ps1) | 194-204 | **Resolved:** tracks successful removals and commits only when at least one rule was removed. | 10/10 |
+| 2 | 🟡 MEDIUM | [Public/Services/Set-ServicePermission.ps1](Public/Services/Set-ServicePermission.ps1) | 225 | **Resolved:** removed WQL interpolation and performs exact local service-name matching. | 8/10 |
 
 ## Remediation Details
 
